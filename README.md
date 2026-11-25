@@ -1,12 +1,21 @@
 # spring-data-reactive-sql-server
 
-A small Spring Boot WebFlux service that talks to Microsoft SQL Server through [mssqllib](https://mssqllib.org/), the R2DBC driver `org.mssqllib.r2dbc.mssql:r2dbc-mssql:1.0.1`.
+A Spring Boot demonstration of a reactive REST API on Microsoft SQL Server with Spring Data R2DBC, and a working example of the [mssqllib](http://www.mssqllib.org) R2DBC driver.
 
-The application reads and writes one table. Flyway creates that table at startup. Request handling uses R2DBC. Flyway uses JDBC, because Flyway does not speak R2DBC.
+[mssqllib](http://www.mssqllib.org) is a public-domain R2DBC driver for SQL Server. It speaks TDS over JDK NIO sockets and Reactor. This project depends on [`org.mssqllib.r2dbc.mssql:r2dbc-mssql:1.0.1`](http://www.mssqllib.org). Installation, the current release, authentication, and the Spring Boot guide are on that site.
 
-## What is already on SQL Server
+## What the demo does
 
-The process does not create the database or the login. Those already exist on `localhost`:
+The HTTP stack is WebFlux. `spring-boot-starter-data-r2dbc` supplies the connection factory, the pool, and `DatabaseClient`. `DemoDataService` uses that client for SQL. The API is create, read, update, and delete on one table, `dbo.demodatareactive`, with an identity `id` and an `NVARCHAR(200)` column named `message`.
+
+`src/main/resources/db/migration/V1__create_demodatareactive.sql` creates that table when the application starts and inserts two rows, so `GET /api/demodatareactive` returns data before you post your own. The API listens on port 8080.
+
+## Prerequisites
+
+- Java 21
+- SQL Server listening on `localhost:1433`
+
+The database and login are already on this machine. The application does not create them.
 
 | | |
 | --- | --- |
@@ -21,19 +30,15 @@ The password is in `application.properties` because this is a local demonstratio
 
 ## Run
 
-Java 21 is required.
-
-```powershell
-.\mvnw.cmd spring-boot:run
+```text
+mvnw spring-boot:run
 ```
 
-The API listens on port 8080.
+On Windows:
 
-```powershell
-.\mvnw.cmd test
+```text
+mvnw.cmd spring-boot:run
 ```
-
-The tests start the application and use the same SQL Server database. They create one row, read it, change it, and delete it.
 
 ## API
 
@@ -47,78 +52,41 @@ The tests start the application and use the same SQL Server database. They creat
 
 `message` is required, must not be blank, and must be at most 200 characters. Anything else is `400`.
 
-```powershell
-curl.exe http://localhost:8080/api/demodatareactive
-
-curl.exe -X POST http://localhost:8080/api/demodatareactive ^
-  -H "Content-Type: application/json" ^
-  -d "{\"message\":\"hello from the mssqllib driver\"}"
-
-curl.exe -X PUT http://localhost:8080/api/demodatareactive/1 ^
-  -H "Content-Type: application/json" ^
-  -d "{\"message\":\"changed\"}"
-
-curl.exe -X DELETE http://localhost:8080/api/demodatareactive/3
-```
-
-## Table
-
-Flyway applies `src/main/resources/db/migration/V1__create_demodatareactive.sql` once and records it in `dbo.flyway_schema_history`.
-
-```sql
-CREATE TABLE dbo.demodatareactive (
-    id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_demodatareactive PRIMARY KEY,
-    message NVARCHAR(200) NOT NULL
-);
-```
-
-The first migration also inserts two rows so `GET /api/demodatareactive` returns something before you post your own.
-
-## Why Flyway
-
-Spring Boot can also run `schema.sql` through `spring.sql.init` on an R2DBC connection. That is enough for a throwaway script. It is a poor fit once the schema changes more than once:
-
-- `spring.sql.init.mode` defaults to embedded databases. SQL Server is not embedded, so the scripts do nothing until the mode is changed.
-- `always` runs the script on every start. The script then has to be written so a second run is safe, and there is no record of which version ran.
-- Spring Boot's own guidance is to use one initializer. When Flyway or Liquibase is on the classpath, leave `schema.sql` and `data.sql` out. Support for mixing them is going away.
-
-Flyway is the better default for this service, and for a reactive service in general:
-
-- Each change is a versioned file, `V1__...sql`, `V2__...sql`, with a checksum.
-- Startup migrates to the current version and stops if a script was edited after it had been applied.
-- The history table shows what ran in each environment.
-- Liquibase is the other tool Spring Boot runs the same way. Flyway is the one used here.
-
-Flyway still opens a JDBC connection. There is no maintained R2DBC migration library that matches it. A short blocking migration during startup is the usual practice: the process should not accept traffic until the schema matches the code. Runtime queries stay on the reactive driver.
-
-The two connections are separate properties:
-
-- `spring.r2dbc.url` is `r2dbc:mssql://...` and is used by the API.
-- `spring.flyway.url` is `jdbc:sqlserver://...` and is used only by Flyway.
-
-`spring.datasource.*` is unset, so the application does not keep a JDBC pool of its own. `spring-boot-starter-flyway` is required on Spring Boot 4. `flyway-core` by itself does not turn the auto-configuration on. SQL Server also needs the `flyway-sqlserver` module and `mssql-jdbc`.
-
-## Driver notes that this sample depends on
-
-Do not add `io.r2dbc:r2dbc-mssql` to this project. Both jars register `io.r2dbc.spi.ConnectionFactoryProvider`, and which one answers a URL is then undefined.
-
-The driver id is `mssql`. `sqlserver` is rejected. The port is required. For a SQL login, the user and password are in the URL:
+Try it. On Windows PowerShell, use `curl.exe` so PowerShell does not treat `curl` as `Invoke-WebRequest`:
 
 ```text
-r2dbc:mssql://demodatareactiveuser:demodatareactivepassword@localhost:1433/demodatareactive?trustServerCertificate=true
+curl http://localhost:8080/api/demodatareactive
+
+curl -X POST http://localhost:8080/api/demodatareactive -H "Content-Type: application/json" -d "{\"message\":\"hello from the mssqllib driver\"}"
+
+curl -X PUT http://localhost:8080/api/demodatareactive/1 -H "Content-Type: application/json" -d "{\"message\":\"changed\"}"
+
+curl -X DELETE http://localhost:8080/api/demodatareactive/3
 ```
 
-`trustServerCertificate=true` skips certificate checks. That matches a local SQL Server. Leave it off when the JVM already trusts the server. There is no `ssl` option. Local servers usually encrypt the login and then drop TLS. Azure SQL keeps TLS for the session.
+## Tests
 
-`Statement.returnGeneratedValues` throws `UnsupportedOperationException`. Spring Data repository `save` of a new entity calls that method, so this sample does not use a `ReactiveCrudRepository` for inserts. The insert is `DatabaseClient` SQL with `OUTPUT INSERTED.id, INSERTED.message`, which is the path the driver documents. Queries, updates, and deletes are bound statements on the same `DatabaseClient`. `spring-boot-starter-data-r2dbc` still supplies the connection factory, the pool, and `DatabaseClient`.
+`mvnw test` starts the application against the same local SQL Server and walks create, read, update, and delete. The database from the previous section has to exist first.
 
-The factory name is `Microsoft SQL Server`. Spring Data already maps that name to `SqlServerDialect`, so named parameters in `DatabaseClient` SQL are sent as `@` markers. No custom dialect class is required.
+## The driver in this project
 
-`message` is `NVARCHAR(200)`, not `nvarchar(max)`. The default `materializeLobs=false` is correct. Add `materializeLobs=true` only if a query maps `varchar(max)`, `nvarchar(max)`, `varbinary(max)`, or `xml` to `String` or `byte[]`. With the default, those types are streamed and a `String` read throws.
+The connection URL uses the mssqllib scheme `r2dbc:mssql://`. Host, port, and database are required. The driver id is `mssql`:
 
-`reactor-core` is excluded from the driver dependency so Spring Boot's Reactor version is the one on the classpath.
+```text
+spring.r2dbc.url=r2dbc:mssql://demodatareactiveuser:demodatareactivepassword@localhost:1433/demodatareactive?trustServerCertificate=true
+```
 
-Driver reference: [installation](https://mssqllib.org/install.html), [Spring Boot](https://mssqllib.org/spring.html), [URL and options](https://mssqllib.org/reference.html), [migration from io.r2dbc:r2dbc-mssql](https://mssqllib.org/migration.html).
+`trustServerCertificate=true` skips the local certificate check.
+
+Keep `io.r2dbc:r2dbc-mssql` off this classpath. Both jars register an `io.r2dbc.spi.ConnectionFactoryProvider`, and which one answers is then undefined.
+
+`Statement.returnGeneratedValues` throws on this driver. Spring Data repository `save` of a new entity calls that method, so inserts in `DemoDataService` use `DatabaseClient` SQL with `OUTPUT INSERTED.id, INSERTED.message`. Queries, updates, and deletes are bound statements on the same client.
+
+The connection factory name is `Microsoft SQL Server`. Spring Data maps that name to `SqlServerDialect`, so named parameters in `DatabaseClient` SQL are sent as `@` markers.
+
+`message` is `NVARCHAR(200)`. With the driver's default `materializeLobs=false`, `row.get("message", String.class)` reads that bounded string.
+
+`reactor-core` is excluded from the driver dependency so Spring Boot's Reactor version is the one on the classpath. The pom uses `spring-boot-starter-data-r2dbc` and `spring-boot-starter-webflux`, so Boot starts the reactive server and applies `spring.r2dbc.pool.*`.
 
 To see driver and R2DBC logging:
 
@@ -126,6 +94,8 @@ To see driver and R2DBC logging:
 logging.level.org.mssqllib.r2dbc.mssql=DEBUG
 logging.level.org.springframework.r2dbc=DEBUG
 ```
+
+More Spring Boot wiring, including Microsoft Entra login, is in the [mssqllib Spring Boot guide](http://www.mssqllib.org/spring.html). Installation, URL options, and moving from `io.r2dbc:r2dbc-mssql` are on the same site: [installation](http://www.mssqllib.org/install.html), [URL and options](http://www.mssqllib.org/reference.html), [migration](http://www.mssqllib.org/migration.html).
 
 ## Layout
 
