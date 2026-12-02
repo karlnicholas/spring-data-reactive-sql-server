@@ -129,4 +129,32 @@ class SpringDataReactiveSqlServerApplicationTests {
 			.expectStatus().isBadRequest();
 	}
 
+	@Test
+	void exposesActuatorHealthAndDiagnostics() {
+		client.get()
+			.uri("/actuator/health")
+			.exchange()
+			.expectStatus().isOk()
+			.expectBody()
+			.jsonPath("$.status").isEqualTo("UP");
+
+		client.get()
+			.uri("/diagnostics/db")
+			.exchange()
+			.expectStatus().isOk()
+			.expectBody()
+			.jsonPath("$.authMode").isEqualTo("SqlPassword")
+			.jsonPath("$.principal").isEqualTo("demodatareactiveuser")
+			.jsonPath("$.databaseName").isEqualTo("demodatareactive")
+			.jsonPath("$.spid").isNumber();
+
+		client.get()
+			.uri("/diagnostics/pool")
+			.exchange()
+			.expectStatus().isOk()
+			.expectBody()
+			.jsonPath("$.pooled").isEqualTo(true)
+			.jsonPath("$.maxAllocatedSize").isEqualTo(4);
+	}
+
 }

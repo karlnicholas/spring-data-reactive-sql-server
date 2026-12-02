@@ -2,7 +2,7 @@
 
 A Spring Boot demonstration of a reactive REST API on Microsoft SQL Server with Spring Data R2DBC, and a working example of the [mssqllib](http://www.mssqllib.org) R2DBC driver.
 
-[mssqllib](http://www.mssqllib.org) is a public-domain R2DBC driver for SQL Server. It speaks TDS over JDK NIO sockets and Reactor. This project depends on [`org.mssqllib.r2dbc.mssql:r2dbc-mssql:1.0.1`](http://www.mssqllib.org). Installation, the current release, authentication, and the Spring Boot guide are on that site.
+[mssqllib](http://www.mssqllib.org) is a public-domain R2DBC driver for SQL Server. It speaks TDS over JDK NIO sockets and Reactor. This project depends on [`org.mssqllib.r2dbc.mssql:r2dbc-mssql:1.0.5`](http://www.mssqllib.org). Installation, the current release, authentication, and the Spring Boot guide are on that site.
 
 ## What the demo does
 
@@ -49,6 +49,9 @@ mvnw.cmd spring-boot:run
 | `POST` | `/api/demodatareactive` | `{"message":"hello"}` | `201` and the stored row, including the new `id` |
 | `PUT` | `/api/demodatareactive/{id}` | `{"message":"changed"}` | The updated row, or `404` |
 | `DELETE` | `/api/demodatareactive/{id}` | | `204`, or `404` |
+| `GET` | `/diagnostics/db` | | Active SQL Server principal, database, SPID, and version |
+| `GET` | `/diagnostics/pool` | | Live R2DBC pool counts |
+| `GET` | `/actuator/health` | | Spring Boot Actuator health (including R2DBC) |
 
 `message` is required, must not be blank, and must be at most 200 characters. Anything else is `400`.
 
