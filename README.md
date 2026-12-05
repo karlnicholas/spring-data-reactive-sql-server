@@ -12,7 +12,7 @@ The HTTP stack is WebFlux. `spring-boot-starter-data-r2dbc` supplies the connect
 
 ## Prerequisites
 
-- Java 21
+- Java 17
 - SQL Server listening on `localhost:1433`
 
 The database and login are already on this machine. The application does not create them.
